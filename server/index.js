@@ -4,6 +4,7 @@ const socketIO = require('socket.io');
 const low = require('lowdb');
 const FileSync = require('lowdb/adapters/FileSync');
 const { v4: uuidv4 } = require('uuid');
+const bcrypt = require('bcrypt');
 
 const app = express();
 const server = http.createServer(app);
@@ -35,8 +36,8 @@ app.use((req, res, next) => {
   });
 
 // User registration endpoint
-app.post('/api/register', (req, res) => {
-  const { name, email, phone } = req.body;
+app.post('/api/register', async (req, res) => {
+  const { name, email, phone,password } = req.body;
 
   // Check if user already exists
   const existingUser = db.get('users')
@@ -47,19 +48,27 @@ app.post('/api/register', (req, res) => {
     return res.status(400).json({ error: 'User already exists' });
   }
 
+  // Hash password
+  const hashedPassword = await bcrypt.hash(password, 10);
+
   const user = {
     id: uuidv4(),
     name,
     email,
     phone,
+    password: hashedPassword,
     online: false,
     createdAt: new Date().toISOString()
   };
 
   db.get('users').push(user).write();
 
-  res.json({ user });
+  // Don't send password back
+  const { password: _, ...userWithoutPassword } = user;
+  res.json({ user: userWithoutPassword });
 });
+
+ 
 
 // Get all users
 app.get('/api/users', (req, res) => {
@@ -78,6 +87,45 @@ app.get('/api/users/search', (req, res) => {
     )
     .value();
   res.json({ users });
+});
+
+app.post('/api/login', async (req, res) => {
+  const { email, password } = req.body;
+
+  const user = db.get('users')
+    .find({ email })
+    .value();
+
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  const validPassword = await bcrypt.compare(password, user.password);
+
+  if (!validPassword) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  // Don't send password back
+  const { password: _, ...userWithoutPassword } = user;
+  res.json({ user: userWithoutPassword });
+});
+
+app.put('/api/users/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { name} = req.body;
+
+  const user=db.get('users').find({ id: userId }).value();
+
+  if(!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  db.get('users').find({ id: userId }).assign({ name }).write();
+
+  const updatedUser = db.get('users').find({ id: userId }).value();
+
+  res.json({ user: updatedUser });
 });
 
 // Socket.io connection handling

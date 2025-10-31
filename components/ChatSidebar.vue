@@ -34,7 +34,14 @@
           <div class="contact-time">
             {{ contact.online ? 'Online' : 'Offline' }}
           </div>
+          
         </div>
+      </div>
+      <div class="sidebar-footer">
+        <button class="settings-button" @click="$router.push('/settings')">
+          settings
+        </button>
+
       </div>
     </div>
   </template>
